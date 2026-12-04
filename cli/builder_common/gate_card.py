@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from typing import Any
 
 STEP_ID = "approve"  # the gated step of the abcd-release-gate skill
@@ -22,6 +23,10 @@ FIELD_ACTION = "action"  # release | rollback
 FIELD_SHA = "sha"  # first 12 hex characters of the staged (or rollback target) commit
 FIELD_DECISION = "decision"  # the one field the FDE fills in: approve | reject
 FIELD_NOTE = "note"  # optional free text
+# Read-only: the org skills and plugins this release uploads under their live names, one
+# ``skill:<name>`` / ``plugin:<name>`` per line. The platform authorizes the Builder's agent token
+# to replace exactly these (what the person saw), never what the agent's components say.
+FIELD_REPLACES = "replaces"
 IDENTITY_FIELDS = (FIELD_RELEASE, FIELD_ACTION, FIELD_SHA)
 ACTIONS = ("release", "rollback")
 APPROVE = "approve"
@@ -34,8 +39,15 @@ _BUILDER_DATA_RE = re.compile(r"<builder_data>(.*?)</builder_data>", re.S)
 _CONTEXT_RE = re.compile(r"\b(release|action|sha)=([^\s;,]+)")
 
 
-def card_spec(release: str, sha: str, action: str = "release") -> dict[str, Any]:
-    """The card the runner agent puts on the gate: what ``gate-card`` prints."""
+def card_spec(
+    release: str, sha: str, action: str = "release", replaces: Sequence[str] = ()
+) -> dict[str, Any]:
+    """The card the runner agent puts on the gate: what ``gate-card`` prints.
+
+    ``replaces``: the ``skill:<name>`` / ``plugin:<name>`` objects the release uploads under their
+    live names, shown read-only so the person approves exactly what will be replaced.
+    """
+    listed = sorted({str(r).strip() for r in replaces if str(r).strip()})
     if action not in ACTIONS:
         raise ValueError(f"unknown approval action {action!r}")
     sha12 = sha[:12]
@@ -71,6 +83,14 @@ def card_spec(release: str, sha: str, action: str = "release") -> dict[str, Any]
                     "required": True,
                     "read_only": True,
                     "value": sha12,
+                },
+                {
+                    "name": FIELD_REPLACES,
+                    "label": "Replaces (live skills and plugins)",
+                    "field_type": "textarea",
+                    "required": False,
+                    "read_only": True,
+                    "value": "\n".join(listed) or "none",
                 },
                 {
                     "name": FIELD_DECISION,

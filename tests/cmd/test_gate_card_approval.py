@@ -287,10 +287,16 @@ def test_gate_card_output_is_stable(tmp_path, monkeypatch, capsys) -> None:
         ("release", "text"),
         ("action", "text"),
         ("sha", "text"),
+        ("replaces", "textarea"),
         ("decision", "select"),
         ("note", "textarea"),
     ]
-    assert block["fields"][3]["options"] == ["approve", "reject"]
+    replaces = block["fields"][3]
+    assert replaces["read_only"] is True
+    assert replaces["value"] == "none" or all(
+        line.split(":", 1)[0] in ("skill", "plugin") for line in replaces["value"].splitlines()
+    )
+    assert block["fields"][4]["options"] == ["approve", "reject"]
     assert data["title"] == f"Approve release of {REL}"
     # what it prints is what the checker accepts
     env.client.conversations[CONV] = [
@@ -310,3 +316,19 @@ def test_gate_card_for_a_rollback_names_the_target(tmp_path, monkeypatch, capsys
     assert doc["data"]["title"] == f"Approve rollback of {REL}"
     code, doc = env.run("release", "gate-card", capsys=capsys)
     assert code == 2
+
+
+def test_the_card_lists_what_the_release_replaces_read_only() -> None:
+    """The platform lets the Builder replace exactly the skills/plugins on the approved card."""
+    spec = gate_card.card_spec(
+        REL, "a" * 40, "release", ["skill:b", "plugin:p", "skill:a", "skill:a"]
+    )
+    field = next(f for f in spec["block"]["fields"] if f["name"] == gate_card.FIELD_REPLACES)
+    assert field["read_only"] is True and field["value"] == "plugin:p\nskill:a\nskill:b"
+    assert spec["values"] == {
+        "release": REL,
+        "action": "release",
+        "sha": "a" * 12,
+    }  # identity unchanged
+    empty = gate_card.card_spec(REL, "a" * 40)
+    assert next(f for f in empty["block"]["fields"] if f["name"] == "replaces")["value"] == "none"

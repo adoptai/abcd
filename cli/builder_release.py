@@ -1117,7 +1117,10 @@ def _gate_card(ctx: Context) -> Result:
         release, sha = staged.version_id, staged.git_sha or ""
     if not sha:
         raise RefusedError(f"{release} records no git sha; it cannot be approved")
-    spec = gate_card.card_spec(release, sha, a.action)
+    # What the release uploads under live names: the agent's org skills/plugins with source here.
+    # The platform lets the Builder replace exactly the ones listed on the card the person approves.
+    objs, _missing = objects_for(w.harness, load_agent_bundle(w.ws, a.target))
+    spec = gate_card.card_spec(release, sha, a.action, [f"{o.kind}:{o.name}" for o in objs])
     lines = [
         f"Open the gate card on step {spec['step_id']!r} ({spec['title']}), submit label "
         f"{spec['submit_label']!r}. Fields (read-only fields carry these values):"
